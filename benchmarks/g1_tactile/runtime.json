@@ -1,0 +1,16 @@
+{
+  "source_commit": "5592cc9b67d79e9a347ed3e8f3c083c1fde9c649",
+  "packages": {
+    "torch": "2.12.0+cu130",
+    "warp-lang": "1.17.0",
+    "mujoco": "3.12.0",
+    "mujoco-warp": "3.12.0",
+    "newton": "1.6.0",
+    "rsl-rl-lib": "5.5.1",
+    "numpy": "2.5.1",
+    "pyglet": "2.1.15"
+  },
+  "gpu": "NVIDIA H100 80GB HBM3",
+  "checkpoint_sha256": "0b26a33e3e3350a213ca7a16921c44f1a1cc30e033e6e68cb8df5a3b2a2468db",
+  "motion_sha256": "e06aa535399f1da1ceeb2fb0b82579d611a0b71240bcdbf4f343a09d8d6fcbb1"
+}
