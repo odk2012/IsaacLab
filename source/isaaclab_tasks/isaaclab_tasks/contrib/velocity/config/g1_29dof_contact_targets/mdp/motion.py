@@ -171,7 +171,10 @@ class ContactMotionLibrary:
         if not motion_files:
             raise ValueError("At least one motion file is required.")
         keys = ("joint_pos", "joint_vel", "root_pos", "root_quat", "root_lin_vel", "root_ang_vel", "body_pos")
-        arrays = {key: [] for key in (*keys, "target", "contact", "step_foot", "step_touchdown", "step_index")}
+        arrays = {
+            key: [] for key in (*keys, "foot_quat", "target", "contact", "step_foot", "step_touchdown", "step_index")
+        }
+        arrays["reference_foot_contact"] = []
         lengths = []
         for path in motion_files:
             if not os.path.isfile(path):
@@ -195,11 +198,17 @@ class ContactMotionLibrary:
                 arrays["root_quat"].append(data["body_quat_w"][:, root])
                 arrays["root_lin_vel"].append(data["body_lin_vel_w"][:, root])
                 arrays["root_ang_vel"].append(data["body_ang_vel_w"][:, root])
+                arrays["foot_quat"].append(data["body_quat_w"][:, feet])
                 # contact bodies: the feet's ankle roll links and the hand spheres
                 frames = data["joint_pos"].shape[0]
                 corners = data["foot_box_corners_w"].reshape(frames, 2, -1, 3)
-                hands = data["hand_sphere_centers_w"].reshape(frames, 2, -1, 3)[:, :, 0]
-                radii = np.broadcast_to(np.asarray(data["hand_sphere_radii"], dtype=float).reshape(-1), (2,))
+                if "hand_sphere_centers_w" in data:
+                    hands = data["hand_sphere_centers_w"].reshape(frames, 2, -1, 3)[:, :, 0]
+                    radii = np.broadcast_to(np.asarray(data["hand_sphere_radii"], dtype=float).reshape(-1), (2,))
+                else:
+                    # clips exported without hand spheres: the hand bodies' origins, touching only on contact
+                    hand_bodies = [clip_bodies.index(f"{side}_rubber_hand") for side in ("left", "right")]
+                    hands, radii = data["body_pos_w"][:, hand_bodies], np.zeros(2)
                 body_pos = np.concatenate((data["body_pos_w"][:, feet], hands), axis=1)
                 # a flat, planted foot: two corners on the terrain and a slow ankle; dragged swing feet are not
                 foot_touch = (terrain_distance(data, corners) < contact_margin).sum(axis=-1) >= 2
@@ -208,6 +217,7 @@ class ContactMotionLibrary:
                 touch = np.concatenate((foot_touch, hand_touch), axis=1) & (speed < contact_speed)
                 contact = np.stack([clean_contacts(touch[:, i], min_contact_frames) for i in range(4)], axis=1)
                 # feet: one footstep at a time from the starting pose; hands: their own contacts
+                arrays["reference_foot_contact"].append(contact[:, :2])
                 steps = footstep_sequence(contact[:, :2], body_pos[:, :2], step_min_distance)
                 feet_plan = footstep_targets(steps, body_pos[0, :2], frames)
                 hand_targets = [contact_targets(contact[:, i], body_pos[:, i]) for i in (2, 3)]
@@ -234,12 +244,16 @@ class ContactMotionLibrary:
         """Root linear velocities [m/s] in the clip frame. Shape is (frames, 3)."""
         self.root_ang_vel = pack("root_ang_vel")
         """Root angular velocities [rad/s] in the clip frame. Shape is (frames, 3)."""
+        self.foot_quat = pack("foot_quat")
+        """Foot (ankle roll link) orientations (x, y, z, w) in the clip frame. Shape is (frames, 2, 4)."""
         self.body_pos = pack("body_pos")
         """Contact body positions [m] in the clip frame. Shape is (frames, 4, 3)."""
         self.contact_target = pack("target")
         """Position [m] of each contact body's target, in the clip frame. Shape is (frames, 4, 3)."""
         self.in_contact = pack("contact", torch.bool)
         """Whether each contact body should be planted: a holding foot, or a hand in contact. Shape (frames, 4)."""
+        self.reference_foot_contact = pack("reference_foot_contact", torch.bool)
+        """Per-frame left/right contact measured from reference geometry and speed, shape (frames, 2)."""
         self.step_foot = pack("step_foot", torch.long)
         """The foot (0 left, 1 right) making the current footstep, -1 after the last one. Shape is (frames,)."""
         self.step_touchdown = pack("step_touchdown", torch.long)

@@ -10,6 +10,7 @@ each foot's and hand's current or next contact in the clip; the rewards are the 
 regularization terms (no velocity tracking) and rewards for stepping toward and onto the clip's footsteps.
 """
 
+import os
 from pathlib import Path
 
 from isaaclab_visualizers.newton import NewtonGLVisualizerCfg
@@ -33,23 +34,34 @@ from ..g1_29dof_rigid.rough_env_cfg import G1RoughEnvCfg
 from . import mdp
 from .walk_tactile_cfg import WalkTactileSceneCfg, configure_walk_tactile
 
-WALK_MOTION_DIR = Path(__file__).resolve().parent / "data" / "motion_library"
+WALK_MOTION_DIR = Path(os.environ.get("LAFAN_MOTION_DIR", "~/motion_library/data/lafan")).expanduser()
+"""Local LAFAN1 G1 clips built with motion_library (``data/lafan/<name>/motion.npz``). LAFAN1 is CC BY-NC-ND 4.0,
+so the clips are built locally and not stored in this repository; set ``LAFAN_MOTION_DIR`` to use another folder."""
 
-WALK_MOTION_FILES = [str(WALK_MOTION_DIR / f"kimodo_ramp_seed{seed}.npz") for seed in (45, 46, 47)] + [
-    str(WALK_MOTION_DIR / f"kimodo_platform_seed{seed}.npz") for seed in (44, 45)
+WALK_MOTION_FILES = [
+    str(WALK_MOTION_DIR / f"lafan_walk_{i:02d}" / "motion.npz") for i in (0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12)
 ]
-"""Walking clips from motion_library: up a 0.1 m ramp, and onto a 0.15 m platform."""
+"""Flat-ground walking clips: 6 s windows of steady forward LAFAN1 walking (0.6 to 1 m/s, under 35 degrees of
+turning) retargeted to the box-foot G1. Clips 6 and 10 are left out: a heel-to-toe roll hides one of their
+footsteps from the contact detection."""
 
-TEST_MOTION_FILES = [STAIR_MOTION_FILES[3], WALK_MOTION_FILES[2]]
+TEST_MOTION_FILES = [STAIR_MOTION_FILES[3], WALK_MOTION_FILES[7]]
 """Held-out clips, never drawn in training and the only ones in ``-Play``: the pyramid climbed from its fourth side
-(``motion_yaw_270``) and the third ramp walk (``kimodo_ramp_seed47``)."""
+(``motion_yaw_270``) and a straight walk (``lafan_walk_08``)."""
 
 TRAIN_STAIR_FILES = [path for path in STAIR_MOTION_FILES if path not in TEST_MOTION_FILES]
 TRAIN_WALK_FILES = [path for path in WALK_MOTION_FILES if path not in TEST_MOTION_FILES]
 TEST_WALK_FILES = [path for path in WALK_MOTION_FILES if path in TEST_MOTION_FILES]
 
+PLAY_TRAIN_FILES = [TRAIN_STAIR_FILES[0], TRAIN_WALK_FILES[0]]
+"""Training clips replayed in ``-Play-Train`` (in distribution): the pyramid climbed from its first side
+(``motion_yaw_000``) and ``lafan_walk_00``."""
+
+PLAY_TRAIN_WALK_FILES = [TRAIN_WALK_FILES[0]]
+"""The training walking clip replayed in ``-Walk-Play-Train`` (``lafan_walk_00``)."""
+
 MOTION_FILES = TRAIN_STAIR_FILES + TRAIN_WALK_FILES
-"""Training clips: three pyramid stair clips (approached from three sides), then four walking clips; terrain column
+"""Training clips: three pyramid stair clips (approached from three sides), then ten walking clips; terrain column
 ``i`` holds clip ``i``."""
 
 MOTION_WEIGHTS = [1.0 / len(TRAIN_STAIR_FILES)] * len(TRAIN_STAIR_FILES) + [1.0 / len(TRAIN_WALK_FILES)] * len(
@@ -104,14 +116,37 @@ class G1ContactTargetRewardsCfg(G1RewardsRoughCfg):
     """The rigid task's rough-terrain rewards without velocity tracking, and per-foot contact target rewards.
 
     The gait terms that tell standing from walking read the clip's root velocity (the ``motion`` command). Each foot
-    is paid for holding its target (1 on target, 0.88 at 5 cm, 0.63 at 10 cm) and, while it steps, for being near
+    is paid for holding its target (1 on target, 0.63 at 5 cm, 0.33 at 10 cm) and, while it steps, for being near
     its landing and for moving toward it.
     """
 
     track_lin_vel_xy = None
     track_ang_vel_z = None
     track_heading = None
-    foot_clearance = None
+
+    # base motion: speed beyond the clip's (0.2 m/s of slack), and fast changes of the base's orientation
+    base_overspeed = RewTerm(func=mdp.base_overspeed_l2, weight=-2.0, params={"command_name": "motion", "margin": 0.2})
+    base_ang_vel = RewTerm(func=mdp.base_ang_vel_l2, weight=-0.5)
+
+    # ankle orientation: each ankle roll link's angle from the clip's at the same frame
+    left_foot_orientation = RewTerm(
+        func=mdp.foot_orientation_l2,
+        weight=-1.0,
+        params={
+            "command_name": "motion",
+            "foot": 0,
+            "asset_cfg": SceneEntityCfg("robot", body_names="left_ankle_roll_link"),
+        },
+    )
+    right_foot_orientation = RewTerm(
+        func=mdp.foot_orientation_l2,
+        weight=-1.0,
+        params={
+            "command_name": "motion",
+            "foot": 1,
+            "asset_cfg": SceneEntityCfg("robot", body_names="right_ankle_roll_link"),
+        },
+    )
 
     left_foot_contact_target = RewTerm(
         func=mdp.foot_contact_target_exp,
@@ -119,8 +154,8 @@ class G1ContactTargetRewardsCfg(G1RewardsRoughCfg):
         params={
             "command_name": "motion",
             "foot": 0,
-            "std": 0.1,
-            "coarse_std": 0.3,
+            "std": 0.05,
+            "coarse_std": 0.15,
             "asset_cfg": SceneEntityCfg("robot", body_names="left_ankle_roll_link"),
         },
     )
@@ -130,7 +165,7 @@ class G1ContactTargetRewardsCfg(G1RewardsRoughCfg):
         params={
             "command_name": "motion",
             "foot": 0,
-            "std": 0.5,
+            "std": 0.25,
             "asset_cfg": SceneEntityCfg("robot", body_names="left_ankle_roll_link"),
         },
     )
@@ -149,8 +184,8 @@ class G1ContactTargetRewardsCfg(G1RewardsRoughCfg):
         params={
             "command_name": "motion",
             "foot": 1,
-            "std": 0.1,
-            "coarse_std": 0.3,
+            "std": 0.05,
+            "coarse_std": 0.15,
             "asset_cfg": SceneEntityCfg("robot", body_names="right_ankle_roll_link"),
         },
     )
@@ -160,7 +195,7 @@ class G1ContactTargetRewardsCfg(G1RewardsRoughCfg):
         params={
             "command_name": "motion",
             "foot": 1,
-            "std": 0.5,
+            "std": 0.25,
             "asset_cfg": SceneEntityCfg("robot", body_names="right_ankle_roll_link"),
         },
     )
@@ -288,3 +323,21 @@ class G1ContactTargetWalkEnvCfg_PLAY(G1ContactTargetWalkEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         _configure_play(self, TEST_WALK_FILES)
+
+
+@configclass
+class G1ContactTargetEnvCfg_PLAY_TRAIN(G1ContactTargetEnvCfg):
+    """Training clips (:data:`PLAY_TRAIN_FILES`), to compare with the held-out clips of ``-Play``."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        _configure_play(self, PLAY_TRAIN_FILES)
+
+
+@configclass
+class G1ContactTargetWalkEnvCfg_PLAY_TRAIN(G1ContactTargetWalkEnvCfg):
+    """A training walking clip (:data:`PLAY_TRAIN_WALK_FILES`), to compare with the held-out clip of ``-Walk-Play``."""
+
+    def __post_init__(self):
+        super().__post_init__()
+        _configure_play(self, PLAY_TRAIN_WALK_FILES)
