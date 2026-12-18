@@ -17,5 +17,5 @@ from .rewards import (
     step_foot_progress,
     step_foot_target_exp,
 )
-from .terminations import motion_end, root_far_from_clip
+from .terminations import motion_end, root_far_from_clip, window_end
 from .terrains import motion_terrain_generator

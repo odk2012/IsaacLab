@@ -104,11 +104,31 @@ uv run --with wandb isaaclab train --rl_library rsl_rl \
 
 Runs log to `g1_29dof_rigid_contact_targets_ppo`. In `-Play`, the viewer looks at env 0's clip terrain, and the
 **Live Plots** section of its sidebar plots env 0's weighted reward terms (and the episode reward) every step. For the walking-only task, pass
-`--task IsaacContrib-Velocity-G1-29dof-Rigid-ContactTargets-Walk`.
+`--task IsaacContrib-Velocity-G1-29dof-Rigid-ContactTargets-Walk`. For the stair clips only, played to their end from a random frame (30% of episodes from the first frame, at
+least 2 s of the clip left), pass
+`--task IsaacContrib-Velocity-G1-29dof-Rigid-ContactTargets-Stairs` (logs to `g1_29dof_rigid_contact_targets_stairs_ppo`).
+
+### Windows of every skill
+
+`...-ContactTargets-Windows` keeps the rewards and observations and changes only what an episode plays. Each
+episode is a window of one clip, starting at a random frame with at least the window left, so the policy
+practices pieces of every skill instead of whole clips from their first pose. The window is 5 s on the stair clips
+(7.5 s long), so each episode climbs several steps, and 2 s on the others. The clips are drawn in four
+equal shares by skill:
+
+| Skill | Clips |
+| --- | --- |
+| Pyramid stairs | `motion_yaw_000`, `_090`, `_180` |
+| LAFAN1 walking | the ten training `lafan_walk_*` clips |
+| Ramp | `data/motion_library/kimodo_ramp_seed45`, `46`, `47` (0.1 m ramp) |
+| Platform | `data/motion_library/kimodo_platform_seed44`, `45` (0.15 m platform) |
+
+The clip still waits up to 1 s per touchdown for the robot's foot, which counts toward the window. Runs log to
+`g1_29dof_rigid_contact_targets_windows_ppo`.
 
 ## Play
 
-Two Play variants each, with the same Play settings (the clip waits indefinitely, no pushes or observation noise):
+Two Play variants per task, each playing whole clips from their first frame with the same Play settings (the clip waits indefinitely, no pushes or observation noise):
 
 | Task | Clips |
 | --- | --- |
@@ -116,6 +136,15 @@ Two Play variants each, with the same Play settings (the clip waits indefinitely
 | `...-ContactTargets-Play-Train` | Training clips, in distribution: `motion_yaw_000` and `lafan_walk_00` |
 | `...-ContactTargets-Walk-Play` | Held out: `lafan_walk_08` |
 | `...-ContactTargets-Walk-Play-Train` | A training clip: `lafan_walk_00` |
+| `...-ContactTargets-Stairs-Play` | Held out: `motion_yaw_270` |
+| `...-ContactTargets-Stairs-Play-Train` | A training clip: `motion_yaw_000` |
+| `...-ContactTargets-Windows-Play` | Held out: `motion_yaw_270` and `lafan_walk_08` |
+| `...-ContactTargets-Windows-Play-Train` | One training clip per skill: `motion_yaw_000`, `lafan_walk_00`, `kimodo_ramp_seed45`, `kimodo_platform_seed44` |
+| `...-ContactTargets-Windows-Play-All` | Every training clip of all four skills together |
+| `...-ContactTargets-Windows-Play-Stairs` | One skill: the three training stair clips |
+| `...-ContactTargets-Windows-Play-Walk` | One skill: the ten training walking clips |
+| `...-ContactTargets-Windows-Play-Ramp` | One skill: the three ramp clips |
+| `...-ContactTargets-Windows-Play-Platform` | One skill: the two platform clips |
 
 ```bash
 uv run isaaclab play --rl_library rsl_rl \

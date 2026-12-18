@@ -98,6 +98,12 @@ class MotionContactCommand(CommandTerm):
             raise ValueError("The terrain must have one column per motion clip (see motion_terrain_generator).")
         weights = cfg.motion_weights or [1.0] * self.num_motions
         self._weights = torch.tensor(weights, dtype=torch.float, device=self.device)
+        self._window_steps = None
+        if cfg.window_lengths_s is not None:
+            if len(cfg.window_lengths_s) != self.num_motions:
+                raise ValueError("window_lengths_s must give one window length per motion clip.")
+            steps = [round(length / env.step_dt) for length in cfg.window_lengths_s]
+            self._window_steps = torch.tensor(steps, dtype=torch.long, device=self.device)
         self.motion_ids = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self.time_steps = torch.zeros(self.num_envs, dtype=torch.long, device=self.device)
         self._command = torch.zeros(self.num_envs, 3, device=self.device)
@@ -131,6 +137,13 @@ class MotionContactCommand(CommandTerm):
         return self.time_steps >= self.motion.lengths[self.motion_ids] - 1
 
     @property
+    def has_window_ended(self) -> torch.Tensor:
+        """Whether the episode has lasted its clip's window (see :attr:`MotionContactCommandCfg.window_lengths_s`)."""
+        if self._window_steps is None:
+            return torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        return self._env.episode_length_buf >= self._window_steps[self.motion_ids]
+
+    @property
     def clip_root_pos_w(self) -> torch.Tensor:
         return self.motion.root_pos[self.frames] + self._env.scene.env_origins
 
@@ -156,8 +169,12 @@ class MotionContactCommand(CommandTerm):
         motion_ids = torch.multinomial(self._weights, count, replacement=True)
         length = self.motion.lengths[motion_ids]
         if self.cfg.random_start:
-            # leave start_margin_s of the clip to play
-            latest = (length - 1 - int(self.cfg.start_margin_s * self.motion.fps)).clamp_min(0)
+            # leave start_margin_s (or the clip's window) of the clip to play
+            if self._window_steps is not None:
+                margin = self._window_steps[motion_ids]
+            else:
+                margin = int(self.cfg.start_margin_s * self.motion.fps)
+            latest = (length - 1 - margin).clamp_min(0)
             start = (torch.rand(count, device=self.device) * (latest + 1)).long()
             # some episodes still start from the clip's first pose
             first = torch.rand(count, device=self.device) < self.cfg.first_frame_probability
@@ -313,6 +330,13 @@ class MotionContactCommandCfg(CommandTermCfg):
 
     start_margin_s: float = 1.0
     """Clip time [s] left to play at the latest random start."""
+
+    window_lengths_s: list[float] | None = None
+    """Episode length [s] for each clip, one per :attr:`motion_files`; None uses the environment's episode length.
+
+    With :attr:`random_start`, each clip's latest start leaves its own window to play (in place of
+    :attr:`start_margin_s`), and :func:`~.terminations.window_end` ends the episode once the window has passed.
+    """
 
     contact_margin: float = 0.01
     """Distance [m] from the terrain within which two clip foot box corners, or a hand sphere, touch it."""

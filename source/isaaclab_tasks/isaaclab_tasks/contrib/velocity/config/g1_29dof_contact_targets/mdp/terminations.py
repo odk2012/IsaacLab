@@ -23,6 +23,12 @@ def motion_end(env: ManagerBasedRLEnv, command_name: str) -> torch.Tensor:
     return command.has_reached_end
 
 
+def window_end(env: ManagerBasedRLEnv, command_name: str) -> torch.Tensor:
+    """The episode has lasted its clip's window (see :attr:`MotionContactCommandCfg.window_lengths_s`)."""
+    command: MotionContactCommand = env.command_manager.get_term(command_name)
+    return command.has_window_ended
+
+
 def root_far_from_clip(env: ManagerBasedRLEnv, command_name: str, threshold: float) -> torch.Tensor:
     """Horizontal distance [m] between the robot's root and the clip's root above ``threshold``."""
     command: MotionContactCommand = env.command_manager.get_term(command_name)

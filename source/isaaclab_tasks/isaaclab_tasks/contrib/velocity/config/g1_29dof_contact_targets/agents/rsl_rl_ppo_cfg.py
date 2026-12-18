@@ -22,3 +22,19 @@ class G1ContactTargetWalkPPORunnerCfg(G1ContactTargetPPORunnerCfg):
 
     wandb_project = "g1_29dof_rigid_contact_targets_walk_ppo"
     experiment_name = "g1_29dof_rigid_contact_targets_walk_ppo"
+
+
+@configclass
+class G1ContactTargetStairsPPORunnerCfg(G1ContactTargetPPORunnerCfg):
+    """The same runner for the stairs-only task, logged to its own project."""
+
+    wandb_project = "g1_29dof_rigid_contact_targets_stairs_ppo"
+    experiment_name = "g1_29dof_rigid_contact_targets_stairs_ppo"
+
+
+@configclass
+class G1ContactTargetWindowsPPORunnerCfg(G1ContactTargetPPORunnerCfg):
+    """The same runner for the windows task, logged to its own project."""
+
+    wandb_project = "g1_29dof_rigid_contact_targets_windows_ppo"
+    experiment_name = "g1_29dof_rigid_contact_targets_windows_ppo"
