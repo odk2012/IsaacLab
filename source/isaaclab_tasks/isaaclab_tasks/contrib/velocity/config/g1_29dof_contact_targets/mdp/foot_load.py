@@ -1,4 +1,5 @@
 """Per-foot load targets in newtons. Column order: left, right. Frame: world Z."""
+
 import torch
 
 
@@ -6,7 +7,7 @@ def measured_foot_fz(env):
     """Return [env, foot] forces and the sensor's per-environment validity."""
     sensor = env.scene.sensors["tactile_pad_gpu"]
     data = sensor.data
-    if tuple(data.force_w.shape[1:]) != (2, 102, 3):
+    if tuple(data.force_w.shape[1:]) != (2, sensor.cfg.pads_per_foot, 3):
         raise ValueError(f"Unexpected pad force shape: {tuple(data.force_w.shape)}")
     return data.force_w[..., 2].sum(dim=-1), data.valid
 

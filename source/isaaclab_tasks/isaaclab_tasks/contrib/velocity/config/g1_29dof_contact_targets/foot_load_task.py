@@ -1,9 +1,12 @@
 """Walking with optional per-foot world-Z load commands, in newtons."""
+
 import torch
 
 from isaaclab.managers import CommandTerm, CommandTermCfg, RewardTermCfg
 from isaaclab.utils.configclass import configclass
+
 from isaaclab_contrib.mdp import MirrorObservationTermCfg
+
 from isaaclab_tasks.contrib.velocity.config.g1_29dof_rigid.mdp.symmetry import mirror_foot_scalars
 
 from .agents.rsl_rl_ppo_cfg import G1ContactTargetWalkPPORunnerCfg
@@ -14,7 +17,7 @@ from .env_cfg import (
     G1ContactTargetRewardsCfg,
     G1ContactTargetWalkEnvCfg,
 )
-from .mdp.foot_load import measured_foot_fz, foot_fz_error
+from .mdp.foot_load import foot_fz_error, measured_foot_fz
 
 
 class FootLoadCommand(CommandTerm):
@@ -70,8 +73,7 @@ class FootLoadCommand(CommandTerm):
         return super().reset(env_ids)
 
     def _resample_command(self, env_ids):
-        idx = torch.randint(len(self.splits), self.left_fraction[env_ids].shape,
-                            device=self.device)
+        idx = torch.randint(len(self.splits), self.left_fraction[env_ids].shape, device=self.device)
         self.left_fraction[env_ids] = self.splits[idx]
 
     def _update_command(self):
@@ -137,7 +139,7 @@ class WalkForceEnvCfg(G1ContactTargetWalkEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        # Conservative default for the new 102-pad training task on the 4090.
+        # Conservative default for either tactile layout on the 4090.
         self.scene.num_envs = 1
         self.video_recorders = []
 

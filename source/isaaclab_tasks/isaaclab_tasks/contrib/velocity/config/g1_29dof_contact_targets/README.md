@@ -4,6 +4,23 @@
 hand contacts of motion clips, on rigid terrain and without perception. It reuses the
 [rigid task](../g1_29dof_rigid/README.md)'s robot, actions, physics, randomization, and rough-terrain rewards.
 
+## Tactile walking and load commands (Newton MJWarp)
+
+Set `G1_TACTILE_LAYOUT=paxini154` before launching `-Walk`, its play variants, or `-Walk-Force` to use
+154 independent box colliders per sole. The default `pad102` preserves the original walking setup.
+Other tasks, including `-Windows-Play-Walk`, retain their original robot. Use Newton MJWarp for force tracking.
+
+The GPU sensor exposes signed world and ankle-frame forces in newtons with shape
+`[num_envs, 2, pads_per_foot, 3]` (left, right). It samples the last physics substep and excludes robot
+self-contact. Check `data.valid` after resets. The layout changes contact geometry and the sensor buffers,
+without adding taxels to the actor input. See the [layout and checks](../../../../../../../scripts/environments/paxini154/README.md).
+
+`IsaacContrib-Velocity-G1-29dof-Rigid-ContactTargets-Walk-Force` adds left/right load fractions and
+validity flags to the command observation. During reference double support it assigns 50/50, 60/40 or
+40/60 of body weight. Its reward penalizes the mean squared per-foot world-Z error divided by body weight
+squared. External targets in newtons override the automatic split until reset. A zero target is valid
+and NaN leaves that foot unspecified. A plain Walk checkpoint has a different input size.
+
 ## Clips and terrain
 
 Fifteen clips. Thirteen train, drawn per episode with stairs and walking in equal shares (`MOTION_WEIGHTS` in
